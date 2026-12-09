@@ -1,7 +1,7 @@
 # Ecological Modelling 101 study notes
 
 Student-created, plain-language notes for Ecological Modelling, prepared by Ana
-Pedroso with assistance from Claude Opus 5.5, as credited in the original document.
+Pedroso with assistance from Claude Opus, as credited in the original document.
 
 The repository is designed as a collaborative class resource. The original Word
 document is retained unchanged as the authoritative historical source. The Quarto
