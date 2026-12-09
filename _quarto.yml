@@ -1,0 +1,9 @@
+project:
+  type: default
+  output-dir: _site
+  render:
+    - Ecological_Modelling_Study_Notes_Quarto.qmd
+  preview:
+    port: 4321
+    browser: true
+

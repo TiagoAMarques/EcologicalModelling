@@ -1,0 +1,1501 @@
+---
+lang: en
+output-file: index
+format:
+  html:
+    theme: cosmo
+    css: notes-style.css
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    smooth-scroll: true
+    embed-resources: true
+    code-fold: true
+    code-tools: true
+    link-external-newwindow: true
+  docx:
+    toc: true
+    toc-depth: 3
+    reference-doc: Ecological_Modelling_Study_Notes.docx
+  pdf:
+    pdf-engine: xelatex
+    toc: true
+    toc-depth: 3
+    colorlinks: true
+    geometry:
+      - margin=22mm
+    include-in-header: notes-header.tex
+execute:
+  echo: true
+  warning: false
+  message: false
+  freeze: auto
+---
+
+# Ecological Modelling 101
+
+##
+
+## ![](media/media/image1.png){width="5.208333333333333in" height="6.375in"}
+
+## 2026/2027
+
+By: Ana Pedroso and Claude Opus 5.5. :)
+
+## Starting without panicking:
+
+The whole course is one long story: you start with a simple straight-line model, and every later class fixes one thing that the straight line gets wrong. If you remember that story, every topic has a place to hang.
+
+### What is a \"model\", really?
+
+A model is a simplified description of reality that you write down in maths. Think of a map of Lisbon. The map is not Lisbon: it leaves out the people, the noise, most buildings. But it is useful, because it keeps exactly what you need to get from A to B.
+
+A statistical model does the same with data. It says: \"this is the part of what I see that follows a pattern, and this is the part that is just random noise.\" The famous quote from the first lecture is George Box\'s: *all models are wrong, but some are useful*. You will hear it many times.
+
+### The story, step by step
+
+1.  **Organise your data and learn R** (T01--T04). You cannot model messy data.
+
+2.  **Learn how to reason with uncertainty** (T05): p-values, errors, why \"significant\" does not mean \"important\".
+
+3.  **The linear model** (T06, T10--T14): draw the best straight line through the data. It is the foundation of everything else.
+
+4.  **Seminars** (T07-T09): I dissociated from reality
+
+5.  **Choose and check models** (T15): which variables go in, and is the model any good?
+
+6.  **GLMs** (T17): the straight line can predict impossible things, like −2 birds. A GLM fixes that by respecting what kind of number your response is (a count, a yes/no, a positive measurement).
+
+7.  **GAMs** (T17): sometimes the relationship is curved, not straight. A GAM lets the data draw a smooth curve.
+
+8.  **Mixed models** (T18): sometimes your data points are not independent (10 measurements from the same pond are \"related\"). Mixed models handle that.
+
+9.  **Spatial models in practice** (Weeks 7--8): species distribution models (SDMs: *where* could a species live?) and density surface models (DSMs: *how many* animals are there, and where?).
+
+The key mental picture is a family of models. Each one is the one before it, plus one extra ability:
+
+  -------------------------------------------------------------------------------------------------------------------------
+  Model                 What it adds                                               R function
+  --------------------- ---------------------------------------------------------- ----------------------------------------
+  Linear model (LM)     a straight line + normal (bell-shaped) noise               lm()
+
+  GLM                   any type of response (counts, yes/no, positive)            glm()
+
+  GAM                   curves instead of straight lines                           mgcv::gam()
+
+  LMM / GLMM / GAMM     the same three, plus \"random effects\" for grouped data   lmer(), glmer(), gam(\... bs = \"re\")
+  -------------------------------------------------------------------------------------------------------------------------
+
+![The model family · colours are reused for each model all through these notes](media/media/image2.png){width="6.0in" height="2.392856517935258in"}
+
+Colour code for the rest of the notes: **blue = LM**, **orange = GLM**, **green = GAM**, **pink = DSM**, and **dashed borders = mixed models**. Moving right adds an ability; moving down adds random effects for grouped data.
+
+## Foundations: data, and thinking with uncertainty (T01--T05)
+
+Before any model, two things must be right: **your data** must be **tidy**, and you must understand what a **p-value** does and does not tell you. Most mistakes in ecology papers come from these two places, not from fancy maths.
+
+### 1.1 Data: the rules (T04)
+
+A spreadsheet is \"tidy\" when a computer can read it without guessing. Imagine you hand your file to a stranger who has never seen your project. Could they understand every column? If not, it is not tidy yet.
+
+The rules (from Broman & Woo, 2018):
+
+- **One rectangle.** One table, one header row. Each **row** is one thing you measured (one fish, one plot visit). Each **column** is one variable (length, weight, date).
+
+- **One thing per cell.** Never write 12 cm --- write 12 in a column called length_cm.
+
+- **No empty cells.** A blank could mean \"zero\", \"not measured\" or \"I forgot\". Use one clear code, like NA.
+
+- **Dates as YYYY-MM-DD** (e.g. 2026-11-30). This sorts correctly and is not ambiguous.
+
+- **No calculations in the raw file.** Keep raw data untouched; do calculations in R code.
+
+- **Colour is not data.** If a cell is yellow because the fish was sick, make a column sick = yes/no.
+
+- **Make a data dictionary**: a little document saying what each column means, its units and its allowed values.
+
+- **Save as plain text** (.csv or .txt) and **keep backups**.
+
+In R, the usual cleaning verbs (package dplyr) are:
+
+- filter() keeps some rows
+
+- select() keeps some columns
+
+- rename() changes names
+
+- mutate() creates new columns
+
+- group_by() makes groups for summaries
+
+- join/merge() glues two tables together using a shared column (an \"ID\"). Always check a merge afterwards: did you lose rows or get duplicates?
+
+**Quarto** is a file type where you write text and R code together. When you \"render\" it, the code runs and the results (tables, plots) appear inside the report. This is called a *dynamic report*. It makes your work reproducible: anyone can re-run it and get the same result. Reproducible does not mean correct, though --- it just means others can check it.
+
+### 1.2 What is a statistical test? (T05)
+
+Start with a coin. You flip it 8 times and get 8 tails. Is the coin unfair?
+
+A null hypothesis test answers this in a fixed recipe:
+
+1.  **Ask a question.** \"Is this coin fair?\"
+
+2.  **Write the null hypothesis, H0.** This is the \"boring\" version of reality: *the coin is fair*. H0 is itself a little model of reality. The **alternative, H1**, is usually just \"H0 is false\".
+
+3.  **Choose the significance level, α (alpha), before seeing any data.** This is your threshold: the Type I error rate you are willing to accept (the risk of rejecting H0 when it is actually true). The usual choice is α = 0.05, but 0.01 or 0.10 are also used. It must be fixed in advance, otherwise you could move the line to get the answer you want.
+
+4.  **Pick a test statistic, T.** A number calculated from data that carries information about H0 (here: number of tails). We must know how T behaves *if H0 were true*.
+
+5.  **Collect data and calculate T.** We got 8 tails.
+
+6.  **Calculate the p-value**: if the coin really were fair, how likely is a result *this extreme or more*? Getting 8 tails or 8 heads in 8 flips has probability 2/256 ≈ 0.008.
+
+7.  **Decide by comparing p with α.** If **p ≤ α** → reject H0. If **p \> α** → fail to reject H0. Here 0.008 ≤ 0.05, so we reject \"the coin is fair\".
+
+\"Small\" or \"large\" on its own means nothing: a p-value is only small *relative to α*. The same p = 0.03 leads to rejecting H0 at α = 0.05, but **not** at α = 0.01.
+
+**What is α (alpha)?**
+
+**α is the line you draw in advance that says how surprising a result must be before you call H0 false.** Before collecting data you decide: \"If the result would happen less than α of the time when H0 is true, I\'ll stop believing H0.\" With α = 0.05, that means \"less than 5% of the time\".
+
+**Why it is an error rate.** Imagine the coin really is fair and you repeat the whole experiment many times. Just by bad luck, some runs will give weird results like 8 tails in a row. α is the share of runs in which you would wrongly reject a true H0 --- a **Type I error** (false alarm). So α = 0.05 means accepting being fooled by chance about 1 time in 20.
+
+**How you use it** --- a simple comparison:
+
+- p ≤ α → the data are too surprising for H0 → reject H0
+
+- p \> α → not surprising enough → fail to reject H0
+
+**Why fix it beforehand?** If you looked at p first and then chose α, you could always pick a line that gives the answer you wanted. Choosing α first keeps you honest.
+
+**Why not make α tiny, like 0.0001?** Fewer false alarms sounds great, but a stricter α makes real effects harder to detect, so you make more **Type II errors** (missing something real). In conservation, missing a real population decline can be the worse mistake. 0.05 is a convention, not a law of nature.
+
+**Analogy: a smoke alarm.** α is how sensitive you set it. Very sensitive (large α): it goes off when you make toast (false alarms). Not sensitive (small α): it stays quiet during a real fire (missed effects). You choose the setting before cooking, not after the alarm rings.
+
+![Binomial probabilities for 8 fair coin flips (computed: ways / 256)](media/media/image3.png){width="6.0in" height="2.9910706474190727in"}
+
+Binomial probabilities for 8 fair coin flips (computed: ways / 256)
+
+The grey bars are what a fair coin usually does. The red bars are the \"this extreme or more\" outcomes: together they are the p-value, about 0.008. Because that is below 0.05, we would reject \"the coin is fair\".
+
+The exact definition you must know:
+
+> **p-value** = the probability of observing a test statistic at least as extreme as the one we got, **assuming H0 is true**.
+
+In symbols it is P(data \| H0). The bar \"\|\" means \"given that\" or \"assuming\".
+
+Three traps:
+
+- The p-value is **not** the probability that H0 is true. (That would be P(H0 \| data), the other way round.)
+
+- 1 − p is **not** the probability that H1 is true.
+
+- \"Fail to reject\" is **not** \"accept\". Maybe there is no effect. Or maybe there is an effect but you did not collect enough data to see it.
+
+The one-sample **t-test** is a classic example. You ask whether a population mean μ equals some value x (H0: μ = x versus H1: μ ≠ x). If H0 is true, the t statistic follows a known shape called the t distribution with n − 1 degrees of freedom. You can play with this in the ABACUS package: shiny_onesampt().
+
+**Degrees of freedom (df):**
+
+Degrees of freedom is **how many pieces of independent information are left to estimate the variability, after you\'ve used some up estimating other things**.
+
+That\'s why the one-sample t-test has **n − 1** degrees of freedom. To measure how spread out your data are, you first need the sample mean, and estimating it costs you one piece of information.
+
+**Why it matters:** the t distribution changes shape with df.
+
+- **Few df (small sample):** the t distribution has fatter tails. With little information you\'re more uncertain, so you need a more extreme result to reject H0.
+
+- **Many df (big sample):** it becomes almost identical to the normal (bell) curve.
+
+### 1.3 Two ways to be wrong
+
+When you decide, there are two possible mistakes:
+
+  -----------------------------------------------------------------------------------------
+                           You keep H0 (no effect)         You reject H0 (effect!)
+  ------------------------ ------------------------------- --------------------------------
+  **Truth: no effect**     correct                         **Type I error** (false alarm)
+
+  **Truth: real effect**   **Type II error** (missed it)   correct
+  -----------------------------------------------------------------------------------------
+
+The teacher\'s memory trick is the boy who cried wolf. Type I: the villagers think there is a wolf, but there is none. Type II: there is a wolf, but they think there is none.
+
+Statistics usually guards against Type I errors: the **significance level** (often 0.05) is the Type I error rate you accept. But which error is worse depends on the situation. In conservation, a Type II error can be the disaster: you miss a real population decline and do nothing.
+
+### 1.4 Statistically significant is not the same as important
+
+This is maybe the most important idea of T05. With a big enough sample, **any** difference, however tiny, becomes \"statistically significant\". Two forests are never exactly identical, so if you measure enough trees, the test will always say \"different!\".
+
+So the p-value cannot tell you whether a result matters. Only the **effect size** can: *how big* is the difference, and is that size biologically relevant? If species A lays on average 1.32 eggs and species B lays 1.34 eggs, a p-value of 0.001 does not make that 0.02-egg difference matter to the birds. Deciding what matters is the ecologist\'s job, not the statistician\'s.
+
+Two rules of thumb:
+
+- Small sample → hard to reject H0, even if the effect is big.
+
+- Large sample → easy to reject H0, even if the effect is tiny.
+
+That is why modern ecology tends to move away from \"test everything\" toward **building several models and asking which one the data support best** (Anderson, Burnham & Thompson, 2000). That idea comes back in Part 3 with AIC.
+
+### 1.5 The prosecutor\'s fallacy (flipping the \"given\")
+
+A radio presenter said: \"90% of car accidents happen less than 50 km from home, so the first and last 50 km of a trip are the most dangerous.\" Is that right? Let us count, slowly.
+
+Imagine a village of 1000 people. Each time someone goes out, the chance of an accident is 1 in 1000, wherever they are. People spend 90% of their time near home and 10% far away.
+
+  ------------------------------------------------------------------------
+                      Near home         Far from home           Total
+  ------------------- ----------------- ----------------------- ----------
+  Accident            0.9               0.1                     1
+
+  No accident         899.1             99.9                    999
+
+  Total               900               100                     1000
+  ------------------------------------------------------------------------
+
+Now read the table two ways:
+
+- P(accident \| near home) = 0.9 / 900 = **0.001**
+
+- P(accident \| far from home) = 0.1 / 100 = **0.001** --- exactly the same risk!
+
+- P(near home \| accident) = 0.9 / 1 = **0.9** --- this is the \"90%\" on the radio.
+
+So 90% of accidents happen near home only because people are near home 90% of the time. The presenter reported P(near home \| accident) but interpreted it as P(accident \| near home). Swapping the \"given\" is the **prosecutor\'s fallacy**.
+
+A p-value is P(data \| H0). What we would like to know is P(H0 \| data). To get from one to the other you need to know how plausible H0 was *before* seeing data. Example: \"sending positive thoughts to sick people on another continent does not help them\" versus \"this new drug does not help\". Both give p = 0.03. You would (rightly) need much more evidence to believe the first one. A **frequentist analysis** only gives you the p-value; a **Bayesian** analysis includes the prior plausibility and calculates P(hypothesis \| data). **Real-life cost of this fallacy:** the nurse Lucia de Berk was jailed in the Netherlands based on a \"1 in 342 million\" figure that was wrongly calculated.
+
+### 1.6 Models approximate reality
+
+Two studies show how slippery \"reality\" is:
+
+- 29 teams analysed the *same* football data (do referees give more red cards to dark-skinned players?). 20 teams found a significant effect; 9 did not (Silberzahn et al., 2018).
+
+- 24 ecologists analysed the same acorn data. No two final models had the same predictors (Stanton-Geddes et al., 2014).
+
+So different, defensible choices lead to different answers. A good analysis makes its choices visible, checks the model, reports uncertainty and does not claim more than the data support. You will see this again in the \"Charles sucks\" forest bird task (T13--T14), where every group got different results from the same data.
+
+## The linear model: the best straight line (T06, T10--T14)
+
+A regression model describes how one variable (the **response**) changes when other variables (the **predictors**) change. The linear model is the simplest regression: it draws the best **straight line** through the data. Everything later in the course is this same idea with extra abilities.
+
+### 2.1 The words you need
+
+Take the lecture example: is a polar bear\'s body mass related to its age?
+
+- **Response** (also *outcome*, *dependent variable*, *Y*): the thing you want to explain. Body mass.
+
+- **Predictor** (also *explanatory variable*, *covariate*, *X*): the thing you use to explain it. Age.
+
+- **Intercept, β0** (\"beta zero\"): where the line starts --- the expected body mass when age = 0. It may or may not make biological sense (a bear of age 0 is a newborn).
+
+- **Slope, β1**: how much the response changes, on average, when the predictor goes up by 1 unit. \"Each extra year adds β1 kg.\"
+
+- **Error, ε** (\"epsilon\"): everything the line does not explain --- individual differences, measurement error, things you did not measure.
+
+The central idea of every regression:
+
+> observed value = the pattern (the line) + leftover noise
+
+### 2.2 The equation, slowly
+
+For animal number *i*:
+
+**[Yᵢ = β₀ + β₁·Xᵢ + εᵢ]{.mark}**
+
+where **εᵢ \~ Normal(0, σ²)**
+
+Read it out loud: \"The value for animal i equals the intercept, plus the slope times its X, plus some random noise. The noise comes from a normal (bell-shaped) distribution with average 0 and spread σ².\"
+
+- \"Average 0\" means the noise does not push the points up or down on purpose; the line is right on average.
+
+- **σ²** (\"sigma squared\", the variance) says how far points typically scatter around the line. It is also a parameter the model estimates.
+
+This model makes four **assumptions**. You must be able to list them:
+
+1.  **The mean really follows a straight line** (linearity).
+
+2.  **The noise is normal** (bell-shaped).
+
+3.  **Constant variance**: the scatter around the line is the same size everywhere (this is called *homoscedasticity*; when the scatter grows, it is *heteroscedasticity*).
+
+4.  **Independence**: knowing one point\'s noise tells you nothing about another point\'s noise.
+
+How does R find the \"best\" line? With **least squares**: it picks the β0 and β1 that make the sum of the squared vertical distances from points to the line as small as possible. Those vertical distances are the **residuals**: residual = observed value − value on the line (the *fitted value*).
+
+![Illustration (invented points) of the parts of a simple linear regression](media/media/image4.png){width="6.0in" height="3.214284776902887in"}
+
+Illustration (invented points) of the parts of a simple linear regression
+
+Every dot is one animal. The blue line is the model; each orange stick is that animal\'s residual. Above the line = positive residual, below = negative. On average they cancel out to 0.
+
+### 2.3 Reading R\'s output: the lizard example
+
+In class you fitted lm(peso \~ comp) to lizard weight (*peso*) and length (*comp*). The teacher annotated every part of summary(). Here it is in plain words:
+
+  ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  **Part of the output**             **What it means**
+  ---------------------------------- -------------------------------------------------------------------------------------------------------------------------------------------
+  Residuals (min −6.51, max 4.71)    How wrong the line can be. In the worst case, a lizard was 6.51 units lighter than the line said. Residuals average to 0 by construction.
+
+  Coefficients: Estimate             The best line is **peso = 11.72 + 1.2 × comp**. Each extra unit of length adds about 1.2 units of weight.
+
+  Std. Error (0.054 for the slope)   How uncertain the estimate is. Rough rule: estimate ± 2 × SE is a plausible range, so the slope is roughly 1.2 ± 0.11.
+
+  t value and Pr(\>\|t\|)            A test of H0: \"this coefficient is 0\" (i.e. no relationship). A tiny p-value says the data are not compatible with a zero slope.
+
+  Multiple R-squared = 0.84          84% of the variation in weight is explained by length; 16% is not.
+
+  F-statistic                        Tests whether the model as a whole explains anything. With only one predictor it gives the same answer as the slope\'s t-test.
+  ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+### 2.4 Most classic tests are just linear models (T14)
+
+This is a big \"aha\" moment. Tests you may know from earlier courses are all special cases of lm():
+
+  -----------------------------------------------------------------------
+  Classic test           As a linear model
+  ---------------------- ------------------------------------------------
+  Student\'s t-test      response \~ a factor with 2 levels
+
+  One-way ANOVA          response \~ a factor with 3+ levels
+
+  Two-way ANOVA          response \~ factor A + factor B
+
+  ANCOVA                 response \~ a factor + a numeric variable
+  -----------------------------------------------------------------------
+
+A **factor** is a categorical variable (e.g. museum: A, B, C, D). How does a straight line handle categories? R picks one level as the **reference** (by default the first alphabetically). The intercept is the mean of the reference group. Every other level gets its own coefficient, which is *the difference from the reference*. So a factor with 5 levels uses 4 coefficients. Behind the scenes R creates 0/1 columns called *indicator* or *dummy* variables.
+
+### 2.5 Interactions: different lines for different groups
+
+In the *Fishus inventadicus* task (T11--T12), fish from 4 museums had weights and lengths. Question: is there really one species, or one per museum? Regression answers this by comparing models:
+
+- weight \~ length → one line for all fish (one species).
+
+- weight \~ length + museum → parallel lines: same slope, different starting heights.
+
+- weight \~ length \* museum → each museum gets its own intercept **and** its own slope. The \* means \"main effects plus interaction\".
+
+**[Worked example with numbers]{.underline}**
+
+**Model 1 --- weight \~ length.** One line for everyone, e.g. weight = 2 + 0.5 × length. The 2 is where the line starts (intercept); the 0.5 means each extra cm adds 0.5 g (slope). The museum does not matter: one rule, one species.
+
+**Model 2 --- weight \~ length + museum.** Each museum gets its own **starting height**, but all share the **same slope**:
+
+- Museum A: weight = 2 + 0.5 × length
+
+- Museum B: weight = **5** + 0.5 × length
+
+Parallel lines. B fish are always 3 g heavier at the same length, but weight grows at the same rate. Probably the same species with a small difference (maybe a different scale in each museum).
+
+**Model 3 --- weight \~ length \* museum.** Each museum gets its own starting height **and** its own slope:
+
+- Museum A: weight = 2 + 0.5 × length
+
+- Museum B: weight = 3 + **1.2** × length
+
+In B, each extra cm adds 1.2 g, more than twice as much as in A. B fish get heavy much faster as they grow: a different body shape, which hints at a different species.
+
+![](media/media/image5.png){width="6.5in" height="2.8826388888888888in"}
+
+An **interaction** means \"the effect of X depends on Z\". If the length--weight slope is different in each museum, there is an interaction. That would be a hint of different body shapes, possibly different species.
+
+One important rule (from T15): if a model has an interaction A:B, always keep the main effects A and B too, even if their p-values are large. In an interaction model, the \"main effect\" of A is its slope in the reference group of B. Removing it would force that slope to be exactly 0, which changes the meaning of everything.
+
+### 2.6 Transforming a predictor
+
+In the forest bird data (T13--T15) bird abundance was modelled against **log(patch area)** instead of area. Why? Raw area says \"every extra hectare adds the same number of birds\", whether the patch is 1 ha or 1000 ha. Log area says \"doubling the area always adds the same amount\" --- diminishing returns, which is more realistic. Choosing how to represent a variable is an ecological decision, not just a technical one.
+
+### 2.7 Simulation: your best teacher
+
+In T06 you also *simulated* data from a regression: you choose β0, β1 and σ, generate fake data, fit lm() and see if you get your numbers back. Because you know the truth, you learn things real data can never show you:
+
+- With few data points, a real effect can be invisible.
+
+- With more data, smaller effects become detectable.
+
+- More noise (bigger σ) hides patterns.
+
+- Every new sample gives a slightly different line, even from the same truth.
+
+### 2.8 The \"Charles sucks\" forest bird mission (T13--T14)
+
+Groups used forest_birds_loyn.csv (56 forest patches in Victoria, Australia) to build a regression and pick the 10 best of 500 candidate sites for conservation. Every group got a different final model and different sites. That is the \"many analysts, one dataset\" problem in your own classroom: analytical choices matter. The teacher also showed an AI agent producing the debrief live: useful and scary in equal measure. (AI wrote this so it makes it even funnier)
+
+The linear model is \"always wrong, but often useful\". Its biggest weakness in ecology: it can predict impossible values, like negative abundance. That problem is what GLMs fix (Part 4).
+
+## Choosing and checking a model (T15)
+
+Three different questions hide in \"is my model good?\": **selection** (which variables go in?), **diagnostics** (does the fitted model behave reasonably on my data?) and **validation** (will it predict new data well?). None of them can be answered by one number, and all three need your ecological brain switched on before the computer.
+
+The running example is the forest bird data: 56 forest patches in south-eastern Victoria, Australia. Response: average bird abundance. Predictors: patch area, grazing intensity (5 levels from \"light\" to \"heavy\"), isolation distances, altitude, years of isolation.
+
+### 3.1 First: \"best\" for what?
+
+The same data can serve three goals, and each needs different evidence:
+
+  -----------------------------------------------------------------------------------------------------------------
+  Goal          Question                                           Useful evidence
+  ------------- -------------------------------------------------- ------------------------------------------------
+  Description   What patterns are in these 56 patches?             fitted values, residual variation
+
+  Inference     Which associations are compatible with the data?   estimates, confidence intervals, planned tests
+
+  Prediction    How well will we predict a new patch?              error on data the model never saw
+  -----------------------------------------------------------------------------------------------------------------
+
+Model selection cannot rescue a bad design. If sampling was biased, choosing variables does not fix it. An association is never automatically causal. A missing ecological process stays missing (and may confound your results).
+
+A sensible workflow, in order:
+
+1.  State the scientific question and what the model is for.
+
+2.  Draw the ecological / causal structure (what affects what).
+
+3.  Explore data and choose representations (log or not? factor or number?).
+
+4.  Write a **small set of candidate models**, each one an ecological hypothesis.
+
+5.  Compare them with a criterion that matches your goal.
+
+6.  Check assumptions and sensitivity.
+
+7.  Validate predictions and report uncertainty.
+
+**The teacher\'s warning:** measuring everything possible and then letting the software pick is \"a recipe for disaster\".
+
+### 3.2 Decisions before fitting
+
+**Factor or number?** Grazing has 5 ordered levels. As a **factor**, the model estimates a separate difference for each level (4 coefficients) and assumes nothing about spacing. As a **numeric score** (1, 2, 3, 4, 5) it uses 1 coefficient but assumes the step light → less-than-average is the same size as moderately heavy → heavy. The factor is safer unless you have a scientific reason for equal steps.
+
+**Collinearity** means two predictors carry the same information. Extreme case: year.of.isolation and yrs.isolation have correlation −1 --- they are the same thing backwards. Put both in and the model cannot tell their effects apart. For milder cases, check pairwise correlations and the **VIF** (variance inflation factor):
+
+**[VIF = 1 / (1 − R²)]{.mark}**
+
+Here R² comes from predicting that predictor using all the *other* predictors. If the others explain it perfectly, it adds nothing new. VIF = 1 means no redundancy. Bigger VIF = less precise coefficient (the standard error is multiplied by √VIF). Example: log area had VIF = 1.55, which is fine. Dropping a variable because of collinearity is an ecological decision, not a purely statistical one.
+
+### 3.3 The candidate models (each is a hypothesis)
+
+  --------------------------------------------------------------------------------------------------------
+  Name          Formula                                         Hypothesis
+  ------------- ----------------------------------------------- ------------------------------------------
+  Null          abundance \~ 1                                  nothing measured matters
+
+  Area          \~ log_area                                     habitat amount matters
+
+  Grazing       \~ grazing.intensity                            disturbance matters
+
+  Isolation     \~ dist.nearest + dist.larger + yrs.isolation   isolation matters
+
+  Additive      \~ log_area + grazing.intensity                 area and grazing both matter, separately
+
+  Interaction   \~ log_area \* grazing.intensity                the area effect differs by grazing level
+  --------------------------------------------------------------------------------------------------------
+
+### 3.4 Way 1 to choose: hypothesis tests (and their limits)
+
+- summary(model) gives a t-test for each coefficient: \"is it 0, given all the other terms?\" For grazing, each coefficient compares one level against \"light\". Heavy grazing: −11.9 birds vs light, p \< 0.001; the other levels were not clearly different.
+
+- A single factor level being non-significant does not test the whole factor. Use drop1(model, test = \"F\"), which removes one whole term at a time. Both log area and grazing were clearly needed.
+
+- anova(small_model, big_model) compares **nested** models (the small one is the big one with some terms removed). Area vs Area + grazing: F = 8.21, p \< 0.001 → grazing helps.
+
+- Interaction vs additive: p = 0.114 → no strong evidence for the interaction; the simpler additive model is enough.
+
+Why not just keep everything with p \< 0.05? Because p-values depend on which other terms are in the model, testing many times inflates false positives, 0.05 is an artificial cliff, the final p-values after a search are too optimistic, and a large p-value may only mean low power.
+
+### 3.5 Way 2 to choose: AIC
+
+AIC (Akaike Information Criterion) balances **fit** against **complexity**:
+
+**[AIC = −2 · log L(θ̂) + 2K]{.mark}**
+
+Piece by piece:
+
+- **L(θ̂)** is the **likelihood**: how probable the observed data are under the fitted model. Better fit → higher likelihood → smaller −2 log L.
+
+- **K** is the number of estimated parameters. Each one adds 2 as a penalty.
+
+- **Lower AIC is better.** It estimates which model loses the least information about reality.
+
+Rules for reading AIC:
+
+- Only **differences** matter, and only between models fitted to the **same response data**.
+
+- **ΔAIC** = a model\'s AIC minus the best AIC. The best has Δ = 0. Small differences (≈ 2) mean the models are competing, not that one clearly wins.
+
+- **AICc** adds a small-sample correction. Use it when you have few data points relative to parameters.
+
+- **Akaike weights** (from exp(−Δ/2)) show relative support *within this set*. A high weight means \"best of this bunch\", not \"good\". The whole set could be useless.
+
+- AIC does not test a hypothesis and does not check that the winner is adequate.
+
+The bird results:
+
+  -------------------------------------------------------------------------
+  Model            K        AICc      ΔAICc       Weight      Adj. R²
+  ---------------- -------- --------- ----------- ----------- -------------
+  Additive         7        367.4     0.0         0.80        0.700
+
+  Interaction      11       370.2     2.8         0.20        0.721
+
+  Area             3        385.8     18.4        0.00        0.539
+
+  Grazing          6        393.4     26.0        0.00        0.509
+
+  Isolation        5        415.7     48.3        0.00        0.250
+
+  Null             2        428.0     60.6        0.00        0.000
+  -------------------------------------------------------------------------
+
+![AICc values from the T15 model selection slides, forest bird data (56 patches)](media/media/image6.png){width="6.0in" height="2.901784776902887in"}
+
+*AICc values from the T15 model selection slides, forest bird data (56 patches)*
+
+**Notice:** the interaction has the *higher* adjusted R² but the *worse* AICc. With plain AIC the interaction actually wins (364.2 vs 365.0); the AICc small-sample penalty flips it. Different criteria can rank models differently, so pick the criterion from your goal.
+
+**Model averaging**: if several models have support, you can average their predictions, weighting each by its Akaike weight. That reflects uncertainty about which model is best. It does not fix a biased sample or missing predictors.
+
+### 3.6 Way 3: stepwise selection (use with care)
+
+step(global_model) starts from a big model and adds/removes terms to lower AIC. For the birds it chose abundance \~ log_area + grazing.intensity. But stepwise:
+
+- finds the best model *it visited*, not the true model;
+
+- does not show that model is adequate;
+
+- is **unstable**: a few unusual patches can change the path.
+
+The teacher checked stability with a **bootstrap**: resample the 56 rows *with replacement* (some patches appear twice, some not at all), redo the whole stepwise search, repeat 200 times, and count how often each term survives. log area: 100%; grazing: 90%; dist.nearest: 56%; altitude: 24%; yrs.isolation: 28%; dist.larger: 10%. A frequency of 0.80 is *not* the probability a variable is \"true\". Always report that you used stepwise, the starting model, direction and criterion.
+
+### 3.7 Diagnostics: checking the assumptions
+
+The assumptions are about the **errors given the predictors**, not about the raw response. Run plot(model) to get four panels:
+
+  -------------------------------------------------------------------------------------------------------------------------------
+  Assumption              Plain meaning                     How to check
+  ----------------------- --------------------------------- ---------------------------------------------------------------------
+  Right mean structure    the line/shape is right           **Residuals vs fitted:** want a flat, shapeless cloud around 0
+
+  Constant variance       spread is the same everywhere     **Scale-location:** no funnel shape
+
+  Roughly normal errors   residuals are bell-shaped         **Normal Q-Q:** points near the diagonal line
+
+  Independence            errors don\'t inform each other   **design knowledge** (were patches near each other? same observer?)
+
+  No exact redundancy     coefficients can be separated     correlations, VIF
+  -------------------------------------------------------------------------------------------------------------------------------
+
+![The four standard diagnostic panels for the bird model](media/media/image7.png){width="6.0in" height="3.3593744531933507in"}
+
+*From the T15 slides: plot(m_add) for the forest bird model. Top-left: residuals vs fitted (want a flat cloud). Top-right: Q-Q (want points on the line). Bottom-left: scale-location (want no upward trend). Bottom-right: residuals vs leverage with Cook\'s distance contours.*
+
+Normality mainly matters for p-values and intervals with small samples; mild departures are rarely a reason to abandon a model. Independence cannot be checked from residual plots alone --- you know it from how the data were collected.
+
+**Leverage, residuals and influence** are three different things:
+
+- **Leverage**: a point has unusual *predictor* values (e.g. a gigantic patch). hatvalues().
+
+- **Large residual**: the response is far from its fitted value.
+
+- **Influence**: how much the model changes if you remove that point. Measured by **Cook\'s distance**, cooks.distance(). Influence needs both leverage and a large residual.
+
+Never delete a point just because it is influential. Ask: data error, rare-but-real habitat, or a missing process? Then do a **sensitivity analysis**: fit with and without it and report both if conclusions change. Removing patch 9 moved the log-area slope from 3.15 to 2.92 --- the conclusion held.
+
+### 3.8 Validation: will it predict new data?
+
+In-sample fit is always too optimistic. Adding a parameter can never make the in-sample error worse, so it always rewards complexity, even when the extra term is just fitting noise (**overfitting**).
+
+Error measures (lower is better, in the units of the response):
+
+- **RMSE** = √(mean of squared errors). Big misses weigh a lot.
+
+- **MAE** = mean of absolute errors. Less affected by a few big misses.
+
+Ways to test on unseen data:
+
+- **One split** (e.g. 75% to fit, 25% to test). With only 56 patches this is noisy and wastes data.
+
+- **Leave-one-out cross-validation (LOOCV)**: fit on 55 patches, predict the one left out, repeat for every patch.
+
+![RMSE values from the T15 model selection slides, forest bird data](media/media/image8.png){width="6.0in" height="2.7410706474190727in"}
+
+*RMSE values from the T15 model selection slides, forest bird data*
+
+In-sample RMSE must drop as terms are added; LOOCV does not have to. Adding grazing is a real gain (7.46 → 6.19). The interaction adds little (6.19 → 5.98), so the two are predictively similar.
+
+**The validation must match the target.** Random folds assume rows are interchangeable. If data are clustered (repeated visits, nearby sites, years), keep a whole cluster in the same fold. To predict a *new region*, leave whole regions out.
+
+**Check predictions make sense.** The interaction model predicted *negative* bird abundance for 4 of the 500 candidate sites (minimum −2.01). A straight line with normal errors has no floor at zero. That is the motivation for GLMs.
+
+![Histogram of predicted abundance at 500 candidate sites; a few fall below zero](media/media/image9.png){width="6.0in" height="3.11875in"}
+
+*From the T17 slides: the red bars left of the dashed line are impossible negative bird abundances.*
+
+### 3.9 A defensible conclusion and what to report
+
+**For the birds:** strong association with log area; grazing (especially heavy) probably adds useful information; the interaction is too demanding for 56 patches. Don\'t claim that changing grazing *causes* changes.
+
+**Report:** goal and target population; all candidate formulas and why; transformations and reference levels; the full comparison table (including losers); estimates with uncertainty; diagnostics and sensitivity; validation design and units; limitations.
+
+**Common traps:**
+
+  ------------------------------------------------------------------------------------
+  **Trap**                                  **Better**
+  ----------------------------------------- ------------------------------------------
+  \"p \> 0.05 means no effect\"             maybe small, maybe just low power
+
+  \"Lowest AIC = the true model\"           least information loss *within this set*
+
+  \"High R² = valid model\"                 R² is in-sample fit only
+
+  \"Stepwise removed confounding\"          it only simplified the formula
+
+  \"Normal residuals prove independence\"   independence comes from the design
+  ------------------------------------------------------------------------------------
+
+### 3.10 Quick reference: R², adjusted R², RSE
+
+- **R²** = 1 − RSS/TSS: share of variation explained. RSS = sum of squared residuals; TSS = total squared variation around the mean. Never goes down when you add a predictor.
+
+- **Adjusted R²** penalises extra coefficients and can go down (or even be negative).
+
+- **Residual standard error** (shown by summary()) = √(RSS / (n − p)), an estimate of σ. It is slightly bigger than in-sample RMSE = √(RSS / n). For the birds: 5.88 vs 5.56.
+
+## GLMs and GAMs: when a straight line is not enough (T17)
+
+A GLM fixes the linear model\'s first big problem: it respects what *kind* of number your response is (a count can\'t be negative, a probability must stay between 0 and 1). A GAM fixes the second: it lets the relationship be a curve instead of a straight line. Selection, diagnostics and validation from Part 3 still apply to both.
+
+### 4.1 Why the linear model breaks in ecology
+
+Ecological responses are rarely nice bell-shaped numbers:
+
+- Counts (0, 1, 2, ... birds) can\'t be negative or fractional.
+
+- Presence/absence is just 0 or 1.
+
+- Body weights are positive, and bigger animals vary more.
+
+A straight line ignores all this. It happily predicts −2 birds, or a probability of 1.3. The linear model also assumes constant variance, but for counts and weights, the spread usually grows as the mean grows.
+
+### 4.2 The three parts of a GLM
+
+GLM = Generalized Linear Model. Every GLM has exactly three parts. Learn them like a recipe:
+
+  -----------------------------------------------------------------------------------------------------------------------------------------
+  Part                                                       The question it answers                                   Bird example
+  ---------------------------------------------------------- --------------------------------------------------------- --------------------
+  1\. **Random component** (the distribution / \"family\")   What kind of random variation is there around the mean?   Gamma
+
+  2\. **Systematic component** (the linear predictor)        Which predictors explain the mean?                        log area + grazing
+
+  3\. **Link function**                                      How is the mean connected to the linear predictor?        log
+  -----------------------------------------------------------------------------------------------------------------------------------------
+
+**In symbols:**
+
+[g( E\[Y\] ) = β₀ + β₁X₁ + β₂X₂ + ... + βₚXₚ = η]{.mark}
+
+Read it slowly:
+
+- **E\[Y\]**, also written **μ** (\"mu\"), is the *expected value*: the average response you\'d expect for given predictor values.
+
+- The right-hand side is the **linear predictor**, often called **η** (\"eta\"). It is the same kind of straight-line formula as before. It can be any number, from −∞ to +∞.
+
+- **g** is the **link function**. It translates the mean onto that unlimited scale.![Illustration: eta = -2 + 5x and its exponential](media/media/image10.png){width="6.0in" height="3.0535706474190727in"}
+
+*Illustration: eta = -2 + 5x and its exponential*
+
+**The linear model is already a GLM**: Gaussian (normal) family + **identity link** (g(μ) = μ, i.e. \"do nothing\"). glm() with no family gives exactly the same coefficients as lm().
+
+A side note from the slides: the *exponential family* (Gaussian, Poisson, Binomial, Gamma...) is a group of distributions. It is not the same as the single *exponential distribution*.
+
+### 4.3 Choosing the family: what kind of number is it?
+
+Ask \"what values can my response take, and how was it produced?\"
+
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  **Response type**                                **Example**                                    **Family**                       **Usual link**             **Variance**
+  ------------------------------------------------ ---------------------------------------------- -------------------------------- -------------------------- ----------------------------
+  Any real number, symmetric                       log body length                                Gaussian                         identity                   constant
+
+  Positive continuous, right-skewed                body weight, average abundance                 Gamma                            log                        grows with μ²
+
+  Count (0, 1, 2, ...)                             birds seen on a survey                         Poisson (or negative binomial)   log                        = μ (Poisson)
+
+  Yes/no, or successes out of trials               present?; eggs hatched out of eggs laid        Binomial                         logit                      depends on p and trials
+
+  Proportion strictly between 0 and 1, no trials   \% seagrass cover                              Beta (mgcv::betar)               logit                      depends on μ and precision
+
+  One of 3+ unordered categories                   whale behaviour: forage / travel / socialise   Multinomial (nnet::multinom)     baseline-category logits   ---
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Important subtleties from class:
+
+- The family describes the response **given the predictors**, not the raw histogram.
+
+- The bird \"abundance\" was an *average* of repeated counts (values like 5.3, 17.1). Not whole numbers, so **not Poisson**, even though it came from counts. A Gamma GLM fits better.
+
+- For successes out of trials, keep the denominator: cbind(hatched, eggs - hatched). 3 out of 5 and 60 out of 100 are both 60%, but the second is much more precise.
+
+### 4.4 The Gamma GLM for birds, interpreted step by step
+
+gamma_glm \<- glm(abundance \~ log_area + grazing.intensity,\
+family = Gamma(link = \"log\"), data = birds)
+
+Coefficients come out on the **link scale** (log scale). To read them on the real scale, **exponentiate** them:
+
+  --------------------------------------------------------------------------------------------------------------------------
+  Term            Estimate (log scale)   exp(estimate)   Meaning
+  --------------- ---------------------- --------------- -------------------------------------------------------------------
+  Intercept       2.493                  12.1            expected abundance in a 1 ha patch (log 1 = 0) with light grazing
+
+  log_area        0.214                  1.24            see below
+
+  heavy grazing   −0.916                 0.40            60% fewer birds than light grazing, same area
+  --------------------------------------------------------------------------------------------------------------------------
+
+On the log scale effects **add**; after exponentiating they **multiply**. So 0.40 means \"multiply by 0.40\", i.e. 60% lower.
+
+**The area effect** (the teacher admits this is confusing). Both the predictor and the link are logs, so the model is a power law: μ = exp(β0) × area\^β1. If you **double** the area, abundance is multiplied by 2\^β1 = 2\^0.214 = **1.16**, about 16% more birds.
+
+**Confidence intervals: do the maths on the log scale, then convert back.**
+
+The Gamma model works on the log scale, so that is where its uncertainty is well behaved (roughly normal). So we build the interval there first:
+
+1.  **Predict on the log scale.** predict(model, newdata, type = \"link\", se.fit = TRUE) gives the prediction (≈ 2.99 for a 10 ha light-grazing patch) and its standard error (≈ 0.15).
+
+2.  **Make the 95% interval on that scale:** prediction ± 1.96 × SE → 2.70 to 3.28. (The 1.96 is the usual \"95%\" number from the normal distribution.)
+
+3.  **Convert every number back to birds with exp():** exp(2.99) = **19.8 birds**, exp(2.70) = **14.8**, exp(3.28) = **26.5**.
+
+Two nice side effects:
+
+- The interval is **lopsided** on the bird scale (5 birds below, 6.7 above), because exp() stretches big numbers more than small ones.
+
+- It **can never go below 0**, because exp() of any number is positive. Doing \"19.8 ± something\" directly in birds could give an impossible negative lower limit
+
+The result that matters: the linear interaction model predicted negative birds at 4 candidate sites; the Gamma GLM predicted between 3.77 and 65.86 --- never negative. That does not make the predictions *accurate*, and it does not license extrapolation.
+
+![Three fitted curves: Gaussian identity, Gamma inverse, Gamma log](media/media/image11.png){width="6.0in" height="2.832823709536308in"}
+
+*From the T17 exercise: the same log_area predictor, three family/link choices. The blue straight line (Gaussian/identity) keeps falling toward zero and would cross it for smaller patches; the orange Gamma/inverse curve explodes upward; the green Gamma/log curve stays positive and plausible.*
+
+### Checking a GLM: residuals, overdispersion and offsets
+
+Checking a GLM works like checking a linear model: you look at the leftovers (residuals) for patterns. There are just two new twists. There is more than one kind of residual, and for counts you must check that the data don\'t vary more than the family allows.
+
+**Step 1 --- Why one kind of residual is not enough**
+
+In a GLM, how much the data *should* wobble depends on the mean. Imagine a Poisson model at two sites, and both counts are 3 birds above the model\'s prediction:
+
+- Site A: the model predicts **2** birds, you saw 5.
+
+- Site B: the model predicts **100** birds, you saw 103.
+
+Being 3 birds off is shocking when you expect 2, but nothing when you expect 100. The plain \"observed − fitted\" residual is 3 for both, so it can\'t see the difference. That\'s why GLMs have several kinds of residual, each answering a different question:
+
+![](media/media/image12.png){width="6.5in" height="2.3118055555555554in"}
+
+(For a Poisson model the expected spread is √mean, which is where √2 and √100 come from.) Pearson and deviance residuals put every site on the same \"surprise\" scale, so they are the ones to plot.
+
+**Step 2 --- Look at the residual plot**
+
+[plot(glm_model)]{.mark} gives the familiar panels. Here is the deviance-residual plot for the Gamma bird model from class:
+
+![Deviance residuals against fitted values for the Gamma bird GLM](media/media/image13.png){width="6.5in" height="3.006357174103237in"}
+
+What a healthy plot looks like: a **flat, shapeless cloud around 0**. Warning signs: a **curve** (the mean shape is wrong --- maybe a GAM is needed), a **funnel** (the variance assumption is wrong), **clusters** (a missing grouping, maybe a mixed model), or a few **lonely points far away** (check them). These plots are prompts to investigate, not proof that the family is right.
+
+**Step 3 --- Deviance: the GLM\'s \"how far from perfect\"**
+
+**Deviance** plays the role that the residual sum of squares plays in a linear model: how far the model is from a perfect fit, measured with the likelihood. Two versions appear in R output:
+
+- **Null deviance**: the misfit of a model with no predictors (just the average).
+
+- **Residual deviance**: the misfit of your model.
+
+**Deviance explained** = 1 − residual deviance / null deviance: the share of the misfit your predictors removed, a bit like R². The Gamma bird GLM explained 61%.
+
+**Step 4 --- Overdispersion: counts that wobble too much**
+
+A Poisson model makes one strong promise: **variance = mean**. If the average count at a site is 9, the counts should typically land within about 9 ± 2×√9, roughly 3 to 15. Real ecological counts often scatter much more (birds come in flocks, some sites have something you didn\'t measure). That is **overdispersion**.
+
+![](media/media/image14.png){width="6.5in" height="3.108974190726159in"}The blue line is what the model expects; the grey band is where a Poisson model says counts should fall. Far too many orange points sit outside it, so the Poisson promise is broken.
+
+**The quick check** (the number in the chart\'s subtitle):
+
+[sum(residuals(poisson_model, type = \"pearson\")\^2) / df.residual(poisson_model)]{.mark}
+
+- **About 1** → fine.
+
+- **Much bigger than 1** → overdispersion. If you ignore it, standard errors are too small and p-values look too impressive.
+
+What to do: first ask **why** (missing predictor? non-independent sites? lots of extra zeros?). A **negative binomial** model [(MASS::glm.nb())]{.mark} adds one extra parameter that lets the variance grow faster than the mean. It is one option, not an automatic fix. In the class simulation the Poisson ratio was 4.62, and switching to negative binomial dropped the AIC from 1814 to 1316.
+
+**Step 5 --- Offset: when effort is not the same everywhere**
+
+If one transect is 1 km and another is 2 km, you expect about twice as many birds on the long one, even if the habitat is identical. Comparing raw counts would be unfair. An **offset** tells the model the effort:
+
+[glm(count \~ habitat + offset(log(effort)), family = poisson)]{.mark}
+
+The offset enters with its coefficient fixed at 1 (the model doesn\'t estimate it). This turns the model into a model of the **rate**, birds per km, so the habitat effect is compared fairly. DSMs (Part 6) use exactly this trick, with effort = area surveyed × detection probability.
+
+**Step 6 --- Reading exp(β) in each GLM**
+
+![](media/media/image15.png){width="6.163400043744532in" height="1.8121445756780403in"}
+
+Always say **what is compared**, **in what units**, and **what was held constant**. When explaining results to others, convert to the real (response) scale.
+
+### 4.6 GAMs: letting the data draw the curve
+
+A GLM is still a straight line *on the link scale*. A **GAM** (Generalized Additive Model) replaces one or more straight-line terms with a **smooth function** f that is learned from the data:
+
+**[log(μᵢ) = β₀ + f(log areaᵢ) + grazing effects]{.mark}**
+
+Everything else (family, link) stays the same as a GLM. Factors like grazing stay as ordinary \"parametric\" terms.
+
+**How is a smooth built? With basis functions.** Picture a set of simple little bumps spread along the x-axis. Each bump gets a weight (a coefficient). Stretch each bump by its weight and add all of them up at every x: the sum is a smooth curve.
+
+**[f(x) = b₁(x)·θ₁ + b₂(x)·θ₂ + ... + bₖ(x)·θₖ]{.mark}**
+
+![Illustration with 6 bell-shaped bumps and made-up weights (mgcv uses other bump shapes, same idea)](media/media/image16.png){width="6.0in" height="2.901784776902887in"}
+
+*Illustration with 6 bell-shaped bumps and made-up weights (mgcv uses other bump shapes, same idea)*
+
+**What stops it from wiggling through every point?** A **penalty** on wiggliness. The model balances \"fit the data\" against \"stay smooth\". The strength of the penalty is the **smoothing parameter**, estimated automatically with method = \"REML\".
+
+Three numbers to understand:
+
+  -------------------------------------------------------------------------------------------------------------------------------------------
+  Term                                     What it means
+  ---------------------------------------- --------------------------------------------------------------------------------------------------
+  **k**                                    the *maximum* number of basis functions you allow (an upper limit on flexibility, chosen by you)
+
+  **edf** (effective degrees of freedom)   how complex the fitted curve is after the penalty
+
+  edf ≈ 1                                  basically, a straight line
+  -------------------------------------------------------------------------------------------------------------------------------------------
+
+Increasing k does not force a wigglier curve if the penalty works. But a k that\'s too small can\'t capture real shape. Check with gam.check() or mgcv::k.check(). Keeping k modest can help keep the curve ecologically sensible.
+
+### 4.7 The bird GAM, interpreted
+
+gamma_gam \<- gam(abundance \~ s(log_area, k = 6) + grazing.intensity,\
+family = Gamma(link = \"log\"), method = \"REML\", data = birds)
+
+- s(log_area, k = 6) is the smooth. Its edf = 2.33, so a gentle curve (more than a line, not very wiggly).
+
+- The p.table gives the parametric terms (grazing), read as in a GLM: exp(−0.966) ≈ 0.38 for heavy grazing.
+
+- The s.table gives the smooth\'s edf and a p-value. A small p-value says *there is* a relationship; it tells you nothing about its shape. Look at the plot.
+
+- plot(gamma_gam) shows a **partial effect**: the smooth\'s contribution on the link scale, centered around 0. It is not the predicted abundance. For that, use predict(\..., type = \"response\").
+
+- method = \"REML\" tells R **how to estimate the parts of the model you don\'t set yourself**. In this course that means how wiggly a GAM curve is, or how big the variances in a mixed model are.
+
+![Estimated smooth of log patch area with confidence band](media/media/image17.png){width="5.4977143482064745in" height="2.4251815398075243in"}
+
+*plot(gamma_gam): the partial effect of log area (solid) with its uncertainty (dashed). It rises and then flattens: diminishing returns. The ticks at the bottom (a \"rug\") show where the data are; few data on the far right = wide band.*
+
+  ------------------------------------------------------------------------
+  Model             Parameters / edf      AIC      Deviance explained
+  ----------------- --------------------- -------- -----------------------
+  Gamma GLM         6                     391.0    61.0%
+
+  Gamma GAM         7.33                  388.5    65.3%
+  ------------------------------------------------------------------------
+
+The GAM is a bit better, but with only 56 patches, broad patterns deserve more trust than every little bend. Beyond the observed range of the data, smooths can do weird things. Avoid extrapolation.
+
+**Smooths per group**: s(log_area, by = grazing.intensity) gives a different curve per grazing level. With only 7--15 patches per level, all 5 curves were shrunk to straight lines (edf ≈ 1). Only use this when the question and data justify it.
+
+**Other kinds of smooth** (pick the one that matches the structure of the predictor):
+
+  --------------------------------------------------------------------------------------
+  Situation                 Code                   Example
+  ------------------------- ---------------------- -------------------------------------
+  ordinary curve            s(x)                   abundance along a gradient
+
+  ends must join (cyclic)   s(x, bs = \"cc\")      day of year, time of day, direction
+
+  2D surface, same units    s(x, y)                map coordinates
+
+  2D, different units       te(x, z)               depth × temperature, space × time
+
+  random effect             s(site, bs = \"re\")   repeated visits to sites (Part 5)
+  --------------------------------------------------------------------------------------
+
+### 4.8 Real examples from class
+
+- **Oribatid mites (binomial GAM).** Was morphospecies NCOR present in each of 70 soil cores, depending on water content? GLM (straight logit): AIC 99.9. GAM: AIC 82.6, edf 3.16. The GAM found a peak at intermediate-to-high water and a drop at the wettest cores --- something a straight logit can\'t show. *Still a limitation: nearby cores may not be independent.*
+
+- **Horseshoe crabs (count challenge).** Number of satellite males per female (173 females) vs width, weight, colour, spine. Go LM → Poisson GLM (check overdispersion!) → GAM. A strong answer may conclude that the GAM adds little.
+
+- **Simulations** where the truth is known: bird counts (negative binomial + effort offset), hatching success (binomial with denominators), seagrass cover (beta), whale behaviour (multinomial).
+
+**The lesson: simulation tells you whether a method recovers the truth under known conditions.**
+
+![Mite occurrence: straight logit GLM vs GAM smooth over water content](media/media/image18.png){width="6.0in" height="3.0833333333333335in"}
+
+*The mites mission: dashed = binomial GLM (forced to be an S-shape that only goes one way), orange = GAM, which finds the hump in the middle. The shaded band widens at the edges, so don\'t over-read the last bend.*
+
+### 4.9 LM, GLM or GAM? A unified workflow
+
+1.  Define the response and the sampling unit.
+
+2.  Choose a plausible distribution and link from what the response *is*.
+
+3.  Choose predictors from ecological reasoning.
+
+4.  Decide which relationships need to be straight (parametric) and which smooth.
+
+5.  Fit and check diagnostics.
+
+6.  Check sensitivity; validate for the target population.
+
+7.  Report effects and predictions on an interpretable (response) scale.
+
+Fitting a GAM is one line of code. All the decisions before that line are where the real work is.
+
+## Mixed models: when data come in groups (T18)
+
+Mixed models fix the last big assumption: **independence.** When observations come in groups (several visits to the same pond, several measurements of the same tree plot), they share hidden similarities. A mixed model adds **random effects** to represent that, so **your uncertainty is honest**. LM, GLM and GAM each get a \"mixed\" version: LMM, GLMM and GAMM.
+
+### 5.1 The problem: independence
+
+Every model so far assumed that, once you account for the predictors, the errors are **independent**: knowing how far one point is from the line tells you nothing about another point.
+
+But imagine you measure water in 5 ponds, 20 times each. One pond is just a bit warmer than the rest for reasons you didn\'t measure. All 20 of its measurements will be a bit high together. They are not 20 independent pieces of information. They are related, like siblings.
+
+Where grouping usually comes from:
+
+  -----------------------------------------------------------------------
+  Grouping unit          Repeated observations
+  ---------------------- ------------------------------------------------
+  Individual animal      repeated measurements, locations, behaviours
+
+  Site                   several visits, years or subsamples
+
+  Species                traits from several populations or studies
+
+  Observer or method     measurements by the same person or device
+  -----------------------------------------------------------------------
+
+You find grouping from the **sampling design** (how the data were collected), not from a plot.
+
+### 5.2 Pseudoreplication: why it matters
+
+The 5 ponds × 20 measurements give 100 rows, but only **5 independent ponds**. If a treatment was applied to whole ponds, you have 5 experimental units, not 100. Treating 100 rows as independent makes standard errors too small and p-values too impressive. This is called **pseudoreplication**.
+
+Key sentence to remember: more measurements within a group teach you more about *that* group, but nothing extra about *new* groups.
+
+### 5.3 Fixed effects vs random effects
+
+A mixed model splits the variation into three sources:
+
+> observed variation = fixed effects + group-to-group variation (random effects) + leftover residual noise
+
+- **Fixed effect**: something whose specific value you want to estimate. \"Did restoration change occurrence?\" → restoration is fixed. One coefficient per term or level.
+
+- **Random effect**: a grouping you want to *account for*, where the groups are a sample from a bigger population. You don\'t care about pond #17 specifically; you care how much ponds vary. Instead of a coefficient per group, the model estimates **one variance** that describes how different groups are.
+
+  -----------------------------------------------------------------------
+  Question                                          Treat as
+  ------------------------------------------------- ---------------------
+  Did restoration change occurrence?                restoration = fixed
+
+  How much do wetlands differ from each other?      wetland = random
+
+  Do these three named regions differ?              region = fixed
+
+  Account for the observers we happened to use      observer = random
+  -----------------------------------------------------------------------
+
+The number of levels does **not** decide fixed vs random. Your question and the design decide. \"Random\" doesn\'t mean \"chosen randomly\" or \"unimportant\"; it means we describe group differences with a probability distribution.
+
+### 5.4 Random intercepts (LMM)
+
+For observation *i* in group *j*:
+
+**[Yᵢⱼ = β₀ + β₁·xᵢⱼ + b₀ⱼ + εᵢⱼ]{.mark}**
+
+*with **b₀ⱼ \~ Normal(0, σ² group)** and **εᵢⱼ \~ Normal(0, σ²)***
+
+In words:
+
+- **β0 + β1x** is the shared, average line for the whole population (the fixed part).
+
+- **b0j** is group j\'s personal nudge up or down from that line. Groups\' nudges come from a normal distribution with average 0 and spread σ²group.
+
+- **εij** is the usual leftover noise.
+
+Picture it: every group gets its own line, all **parallel**, at different heights. Because all observations in a group share the same b0j, they are correlated --- exactly the dependence we wanted to describe.
+
+In R (package lme4): lmer(response \~ predictor + (1 \| group), data = d). Read (1 \| group) as \"a separate intercept (1) for each group\".
+
+**Example: forest growth.** Annual tree-height gain in 36 plots (18 control, 18 thinned), each measured for 6 years.
+
+lmer(height_gain \~ year \* treatment + (1 \| plot)) gave:
+
+- Random effects: plot intercept variance = 3.061 (SD 1.75), residual variance = 1.386 (SD 1.18).
+
+- Fixed effects: intercept 4.45; year 0.93; thinned 1.32; year × thinned 0.12.
+
+**Intraclass correlation (ICC)**: what share of the variation is between groups?
+
+**[ICC = σ² group / (σ² group + σ²)]{.mark} = 3.061 / (3.061 + 1.386) = 0.69**
+
+![lmer output from the T18 mixed models slides](media/media/image19.png){width="6.0in" height="1.2117410323709537in"}
+
+*lmer output from the T18 mixed models slides*
+
+So, 69% of the unexplained variation is about *which plot* you\'re in. It is also the expected correlation between two measurements from the same plot. High ICC = ignoring plots would be a big mistake.
+
+### 5.5 Partial pooling (shrinkage)
+
+There are two extremes. **No pooling**: fit each plot separately (noisy for small groups). **Complete pooling**: ignore plots (wrong, because plots differ). A random effect does **partial pooling**: each group\'s estimate is a compromise between its own data and the overall average. Groups with little or noisy data are pulled more strongly toward the average (**shrinkage**). Groups with lots of precise data keep more of their own value. This usually improves predictions.
+
+### 5.6 Random slopes
+
+Maybe plots differ not only in starting height but also in how fast they grow:
+
+**[Yᵢⱼ = β₀ + β₁·xᵢⱼ + b₀ⱼ + b₁ⱼ·xᵢⱼ + εᵢⱼ]{.mark}**
+
+Now each group has its own intercept nudge (b0j) **and** its own slope nudge (b1j). The lines are no longer parallel. The model estimates the intercept variance, the slope variance and their correlation. In R: lmer(y \~ x + (x \| group)).
+
+![Schematic of five groups (made-up lines)](media/media/image20.png){width="6.0in" height="3.0535706474190727in"}
+
+*Schematic of five groups (made-up lines)*
+
+Random slopes need data: the predictor must vary *within* each group, with enough observations per group. A predictor constant within a group (like restoration status of a whole wetland) can\'t have a group-specific slope.
+
+### 5.7 GLMMs: random effects + any response type
+
+A GLMM is a GLM (family + link) with random effects added on the link scale:
+
+**[g(μᵢⱼ) = (fixed effects X·β) + (random effects Z·bⱼ)]{.mark}**
+
+In R: glmer(\..., family = \...).
+
+**Example: amphibians in wetlands.** Presence/absence on 8 visits to each of 42 wetlands (21 restored, 21 not), with water depth.
+
+glmer(present \~ restored + water_depth + (1 \| wetland), family = binomial)![Fitted occurrence probability vs water depth for restored and unrestored wetlands](media/media/image21.png){width="5.735688976377952in" height="2.2529680664916887in"}
+
+*Conditional fitted curves for a typical wetland (random effect = 0). Orange dashed = restored, blue = unrestored. The dots at 0 and 1 are the raw presence/absence data.*
+
+**Conditional vs population-averaged.** GLMM coefficients are **conditional**: they compare observations *within the same wetland* (same random effect). They are not the average effect across all wetlands. For that you need to average predictions over the random effects or use a **GEE** (geepack::geeglm()). In an LMM the two are the same; in a GLMM (non-identity link) they differ.
+
+**Two kinds of prediction:**
+
+- predict(model, newdata, type = \"response\") → includes each sampled wetland\'s own random effect.
+
+- predict(model, newdata, type = \"response\", re.form = NA) → random effect set to 0: a \"typical\" wetland. Setting it to 0 is not the same as averaging over all wetlands.
+
+Ignoring the grouping (ordinary GLM) gave a restoration SE of 0.249; the GLMM gave 0.335. The naive model was overconfident.
+
+A **Gamma GLMM with random slopes** (amphibian body weight, 3,360 animals): glmer(body_weight \~ restored + water_depth + (water_depth \| wetland), family = Gamma(link = \"log\")). Depth coefficient 1.03 → exp = 2.79, i.e. +1 m of depth multiplies expected weight by 2.79; restoration had no clear effect (p = 0.50).
+
+### 5.8 GAMMs: smooth curves + random effects
+
+**[g(μᵢⱼ) = β₀ + f(xᵢⱼ) + bⱼ]{.mark}**
+
+In mgcv a random effect is written as a special smooth:
+
+  --------------------------------------------------------------------------------------------
+  Term                         Meaning
+  ---------------------------- ---------------------------------------------------------------
+  s(site, bs = \"re\")         random intercept for site
+
+  s(site, x, bs = \"re\")      random slope of x by site
+
+  s(time, site, bs = \"fs\")   each site gets its own smooth curve, shrunk toward the others
+  --------------------------------------------------------------------------------------------
+
+**Example: pond chlorophyll.** 18 ponds, 24 weeks: gam(chlorophyll \~ nutrient + s(week, k = 8) + s(pond, bs = \"re\"), method = \"REML\"). Seasonal smooth edf 6.69, nutrient enrichment +2.36, 87% deviance explained. For population predictions without pond effects: predict(\..., exclude = \"s(pond)\").
+
+![Seasonal chlorophyll smooth per pond, ambient vs enriched](media/media/image22.png){width="6.0in" height="3.1142279090113734in"}
+
+*GAMM: thin lines are individual ponds (each shifted by its random intercept), thick lines are the population seasonal curves. Enriched ponds (orange) sit higher all year.*
+
+### 5.9 Design details: nested vs crossed
+
+- **Nested**: each small unit belongs to only one big unit (quadrats inside sites). Code: (1 \| site/quadrat), which expands to (1 \| site) + (1 \| site:quadrat).
+
+- **Crossed**: units mix (the same observer visits many sites). Code: (1 \| site) + (1 \| observer).
+
+You don\'t choose nesting to improve fit; it describes how the data were collected.
+
+Random effects don\'t remove *all* dependence. Temporal autocorrelation, spatial correlation or unequal variances may remain and need their own modelling.
+
+**Centring within groups.** Water depth varies *between* wetlands (some are deeper) and *within* a wetland (visit to visit). These can have different ecological meanings. Separate them: x_group = the wetland\'s average, x_within = x − x_group, then lmer(y \~ x_group + x_within + (1 \| group)).
+
+### 5.10 Diagnostics and common problems
+
+- **LMM**: residuals vs fitted, Q-Q of residuals, and also a Q-Q of the random effects (they\'re assumed normal).
+
+- **GLMM**: ordinary residual plots don\'t work for binary data. Use **DHARMa**: it simulates new data from the model and compares it with the real data. If the model is right, the scaled residuals are uniform. Check uniformity, dispersion and zero-inflation (testUniformity, testDispersion, testZeroInflation).
+
+- **GAMM**: gam.check() plus an autocorrelation plot (acf()) of residuals within a group, to spot leftover time dependence.
+
+- **Singular fit**: a variance estimated near 0, or a correlation of ±1. Usually too complex a structure for the data. Check isSingular() and VarCorr() and simplify with a reason.
+
+- **Convergence warnings**: don\'t ignore them. Check coding, rescale predictors, look for sparse combinations, then try other optimisers.
+
+**Comparing mixed models**: keep the random effects the design requires, even if AIC prefers dropping them. For LMMs, compare *fixed* effects with ML, then refit the final model with REML.
+
+**Validation**: random row-wise cross-validation puts the same group in both training and test sets, which only tests prediction within known groups. To test prediction for **new** groups, leave whole groups out.
+
+### 5.11 Summary table
+
+  ---------------------------------------------------------------------------------------------
+                   LMM              GLMM                          GAMM
+  ---------------- ---------------- ----------------------------- -----------------------------
+  Response         Gaussian         any family                    any family
+
+  Mean structure   straight line    straight line on link scale   smooth curves on link scale
+
+  Grouping         random effects   random effects                random-effect smooths
+
+  R                lmer()           glmer()                       gam() / gamm()
+  ---------------------------------------------------------------------------------------------
+
+The model class comes from the response and the shape of the relationship. The random effects come from the design.
+
+## Models on a map: SDMs and DSMs (weeks 7--8, Miguel Pinto Martins)
+
+These two classes put everything together on real maps. A **species distribution model (SDM)** asks *where* a species could live. A **density surface model (DSM)** asks *how many* animals there are and *where* they are, correcting for the animals you failed to see. A DSM is literally a GAM (Part 4) with one extra ingredient.
+
+### 6.1 SDMs: where could the species be?
+
+**Niches:**
+
+The **fundamental niche** is all the conditions where a species *could* survive (right temperature, food, etc.). The **realized niche** is smaller: competitors, predators and barriers stop the species from using all of it.
+
+**The BAM framework** says a species is found only where three things overlap:
+
+- **B**iotic: the right other species (food, no overwhelming competitors).
+
+- **A**biotic: the right physical environment (climate, soil, depth).
+
+- **M**ovement / accessibility: places the species can actually reach.
+
+So, a perfect habitat on an island the species never reached stays empty.
+
+**The SDM workflow:**
+
+1.  Define the question and how the model will be used.
+
+2.  Gather occurrence data and say what type they are (below).
+
+3.  Choose a calibration area the species could realistically reach.
+
+4.  Choose predictors that make biological sense, at a sensible resolution and time period.
+
+5.  Deal with sampling bias, location errors, duplicated records, spatial autocorrelation and correlated predictors.
+
+6.  Fit and evaluate models with training and testing data.
+
+7.  Interpret continuous predictions with their uncertainty and limits.
+
+**Types of occurrence data (know the difference!):**
+
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Type                          What it is                                            Watch out for
+  ----------------------------- ----------------------------------------------------- ---------------------------------------------------------------------------
+  Presence-only                 records of where it was seen (e.g. citizen science)   shows where *observers* went, not only where the species is
+
+  Presence-absence              surveys that record both                              an \"absence\" may be a species that was there but missed (false absence)
+
+  Pseudo-absence / background   points invented by the modeller                       not real absences, just a comparison set
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+**Other traps:** many records close together over-represent one environment (fix by *thinning*, e.g. one record per grid cell); a grid finer than your GPS accuracy pretends to be precise; a calibration area that\'s too small cuts the niche short (*niche truncation*).
+
+**Evaluation:**
+
+Common metrics: AUC, the Boyce index, confusion-matrix measures. No single number settles it; use several. **Ensembles** average several models; they reduce dependence on one method but don\'t remove bias in the data. Keep predictions continuous where possible --- turning them into \"present/absent\" (**thresholding**) throws information away.
+
+**How to say what an SDM shows:** \"These areas are environmentally similar to where the species was recorded, given these variables and choices.\" It does **not** prove presence, reveal the full niche, or show causes.
+
+### 6.2 Distance sampling: counting the animals you missed
+
+When you count animals from a boat or along a path, you miss some, especially far away ones. **Distance sampling** turns this weakness into information.
+
+1.  Walk (or sail) a line, the **transect**.
+
+2.  For every animal (or group) you see, record its **perpendicular distance** from the line.
+
+3.  Close to the line you see almost everything; further away you see fewer and fewer. Plot a histogram of the distances and it drops off.
+
+4.  Fit a **detection function** to that drop-off: the probability of detecting an animal at each distance. Common shapes (\"key functions\"): **half-normal** (\"hn\") and **hazard-rate** (\"hr\"). Test at least both.
+
+5.  From the detection function you estimate the average detection probability, and therefore how many animals you missed.
+
+![Histogram of detection distances with a fitted detection function](media/media/image23.png){width="6.0in" height="3.3333333333333335in"}
+
+*From Miguel\'s slides: bars are detections at each distance, the curve is the fitted detection function. The hatched area above the curve is the animals that were there but missed.*
+
+**Extensions:**
+
+- **Multiple-covariate distance sampling (MCDS)**: detection also depends on things like sea state (Beaufort scale) or group size (big groups are easier to spot). These go into the detection function: ds(data, key = \"hr\", formula = \~ as.factor(beaufort) + size).
+
+- **Mark-recapture distance sampling**: two independent observers; animals seen by one but not the other reveal how many are missed even on the line.
+
+**Other ways to estimate abundance:** capture-recapture (recognise individuals) and passive acoustic monitoring (listen instead of look).
+
+### 6.3 What a DSM adds
+
+Plain (design-based) distance sampling gives you one total for the study area. A **DSM** (Miller et al., 2013) is a spatial model of abundance corrected for detectability. It lets you:
+
+- estimate total abundance;
+
+- see fine-scale patterns on a map;
+
+- relate density to the environment (depth, temperature...);
+
+- see changes over time (with repeated surveys);
+
+- map where the estimate is most **uncertain**.
+
+**Build it up like the course did:**
+
+1.  **Linear model**: a straight line through the counts → can predict negative animals.
+
+2.  **GLM with log link**: counts stay positive (Poisson, Tweedie...), but the shape is fixed.
+
+3.  **GAM**: smooth functions let the data choose each shape.
+
+4.  **GAM + offset = DSM**. The offset = area surveyed × detection probability. A segment with more effort, or where animals are easier to see, is *expected* to have more detections.
+
+![The DSM workflow from Miguel Pinto Martins\' class](media/media/image24.png){width="6.0in" height="2.7410706474190727in"}
+
+*The DSM workflow from Miguel Pinto Martins\' class*
+
+![Four panels: linear model, GLM, GAM, GAM plus offset equals DSM](media/media/image25.png){width="5.173524715660543in" height="4.292170822397201in"}
+
+*Miguel\'s four-step build-up on the same simulated counts: 1 the straight line dips into impossible negative counts (red); 2 the log link keeps it positive; 3 the GAM lets the shape come from the data; 4 the offset scales it for effort and detectability.*
+
+### 6.4 The mexdolphins example
+
+Pantropical spotted dolphins, northern Gulf of Mexico, April--June 1996: 8,334 km of survey effort, 47 sightings, 4,649 individuals (groups of 15 to 650). Four data frames:
+
+  -----------------------------------------------------------------------------------------------------------
+  Data frame      Role
+  --------------- -------------------------------------------------------------------------------------------
+  distdata        each sighting: perpendicular distance, Beaufort, group size → fits the detection function
+
+  obsdata         links each sighting to its transect segment (Sample.Label)
+
+  segdata         survey effort chopped into **segments**, with covariates (here depth)
+
+  preddata        the **prediction grid**: every variable in the model + the **area of each cell**
+  -----------------------------------------------------------------------------------------------------------
+
+Use projected coordinates (metres or km) rather than raw longitude/latitude, so that one unit of distance means the same everywhere.
+
+**Steps in R:**
+
+1.  Detection function: df_hr_null \<- ds(distdata, key = \"hr\").
+
+2.  DSM: dsm(count \~ s(depth) + s(x, y), ddf.obj = df_hr_null, segment.data = segdata, observation.data = obsdata, family = tw(), method = \"REML\"). s(x, y) is a 2D spatial smooth; tw() is the **Tweedie** family, flexible for counts with many zeros.
+
+3.  Check with gam.check(); compare models with AIC and deviance explained --- and your brain.
+
+4.  Predict on the grid: predict(dsm_model, preddata, preddata\$area); sum the cells → **about 28,193 dolphins**.
+
+5.  Uncertainty: dsm_var_gam(), then map the **coefficient of variation** (CV = standard error / estimate). High CV = unreliable part of the map.
+
+![Predicted dolphin density map and its CV map in the Gulf of Mexico](media/media/image26.png){width="6.270938320209973in" height="2.243092738407699in"}
+
+*Left: predicted spotted-dolphin density (bright = more dolphins; red dots = sightings). Right: CV, the uncertainty map (bright = less reliable). Always read the two together.*
+
+**Counts or estimated abundance as the response?** If detection depends on something only known for *detected* groups (like group size), you can\'t use it for segments with no sightings. Then first correct each sighting by its own detection probability and model abundance.est instead of count.
+
+### 6.5 Best and worst practices
+
+- **Do**: always explore data first (map sightings and effort, look for biases); think about the species\' ecology before choosing variables; try several detection functions and density models.
+
+- **Don\'t**: follow AIC blindly (the best-fitting model can be the most biased); **extrapolate** outside the surveyed area or period. A beaked-whale example (Bouchet et al., 2019) showed how wildly wrong extrapolations can be. A pretty map is not evidence that every pixel is equally supported by data.
+
+Data preparation (segmenting effort, matching sightings to segments, extracting environmental variables, building grids) usually takes the longest --- sometimes months.
+
+## Cheat sheet and glossary
+
+Use this part for revision: the decision flow first, then R commands, then every term in plain words.
+
+### 7.1 Which model do I need? Ask these questions in order
+
+1.  **What kind of number is my response?** Continuous & symmetric → Gaussian. Positive & skewed → Gamma. Count → Poisson / negative binomial. Yes-no or successes/trials → Binomial. Proportion in (0,1) → Beta. Category → Multinomial.
+
+2.  **Is a straight line (on the link scale) plausible?** Yes → GLM. No, clearly curved → GAM with s().
+
+3.  **Are observations grouped (same site, individual, pond)?** Yes → add random effects: LMM / GLMM / GAMM.
+
+4.  **Did survey effort or detectability vary?** Add an offset; for detectability, distance sampling → DSM.
+
+5.  **Then always:** select with your question in mind, check diagnostics, validate on data the model didn\'t see, and report uncertainty.
+
+![Model choice flow · same colours as the model family map at the top](media/media/image27.png){width="5.047531714785652in" height="3.3377504374453193in"}
+
+*Model choice flow · same colours as the model family map at the top*
+
+### 7.2 R commands in one place
+
+  ------------------------------------------------------------------------------------------------------------------
+  Task                             Code
+  -------------------------------- ---------------------------------------------------------------------------------
+  Linear model                     lm(y \~ x1 + x2, data = d)
+
+  Coefficients and tests           summary(m)
+
+  Compare nested models            anova(small, big)
+
+  Drop each term in turn           drop1(m, test = \"F\")
+
+  AIC                              AIC(m1, m2)
+
+  Stepwise                         step(global, trace = 0)
+
+  Diagnostic plots                 plot(m)
+
+  Leverage / influence             hatvalues(m), cooks.distance(m)
+
+  Prediction interval              predict(m, newdata, interval = \"prediction\")
+
+  GLM                              glm(y \~ x, family = Gamma(link = \"log\"), data = d)
+
+  Binomial with trials             glm(cbind(succ, fail) \~ x, family = binomial)
+
+  Negative binomial                MASS::glm.nb(y \~ x + offset(log(effort)))
+
+  Predict on response scale        predict(m, nd, type = \"response\")
+
+  GAM                              mgcv::gam(y \~ s(x, k = 6) + f, family = \..., method = \"REML\")
+
+  GAM checks                       gam.check(m), k.check(m)
+
+  LMM                              lme4::lmer(y \~ x + (1 \| group))
+
+  Random slope                     lmer(y \~ x + (x \| group))
+
+  GLMM                             glmer(y \~ x + (1 \| group), family = binomial)
+
+  Predict without random effects   predict(m, nd, re.form = NA)
+
+  GAMM                             gam(y \~ s(x) + s(group, bs = \"re\"), method = \"REML\")
+
+  GLMM residuals                   DHARMa::simulateResiduals(m)
+
+  Detection function               Distance::ds(distdata, key = \"hr\")
+
+  DSM                              dsm::dsm(count \~ s(depth) + s(x, y), ddf.obj, segdata, obsdata, family = tw())
+  ------------------------------------------------------------------------------------------------------------------
+
+###  7.3 Glossary (A--Z)
+
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Term                      Plain meaning
+  ------------------------- -----------------------------------------------------------------------------------------------------------------------------------
+  AIC / AICc                Score balancing fit and number of parameters; lower is better; only compare models on the same data. AICc = small-sample version.
+
+  Bootstrap                 Resampling your rows with replacement many times to see how stable a result is.
+
+  Coefficient (β)           A number in the model that says how much a predictor changes the response.
+
+  Collinearity              Two predictors carrying the same information.
+
+  Confidence interval       A range of plausible values for a parameter or mean.
+
+  Cook\'s distance          How much the model changes when one point is removed.
+
+  Cross-validation          Testing predictions on data left out of fitting.
+
+  Deviance                  A GLM\'s measure of misfit, based on the likelihood.
+
+  Detection function        Probability of seeing an animal at each distance from the line.
+
+  edf                       Effective degrees of freedom: how wiggly a GAM smooth really is (1 ≈ straight).
+
+  Effect size               How big an effect is, in real units. What actually matters ecologically.
+
+  Fitted value              The model\'s prediction for an observed point.
+
+  Fixed effect              A predictor whose specific effect you want to estimate.
+
+  Heteroscedasticity        Spread of residuals changes across fitted values.
+
+  ICC                       Share of variation due to differences among groups.
+
+  Interaction               The effect of one predictor depends on another.
+
+  Intercept                 Expected response when all predictors are 0 (and factors at their reference level).
+
+  k                         Maximum basis size (flexibility limit) of a GAM smooth.
+
+  Leverage                  A point with unusual predictor values.
+
+  Likelihood                How probable the observed data are under a given model.
+
+  Link function             Transformation connecting the mean of the response to the linear predictor (identity, log, logit).
+
+  Linear predictor (η)      β0 + β1X1 + ..., the \"straight line\" part.
+
+  Odds                      p / (1 − p). Odds ratio = how the odds are multiplied.
+
+  Offset                    A term with fixed coefficient 1 that accounts for effort or area.
+
+  Overdispersion            More variation than the family assumes (e.g. Poisson variance \> mean).
+
+  Overfitting               A model so flexible it fits noise and predicts new data badly.
+
+  p-value                   P(result this extreme or more \| H0 true). Not P(H0 true).
+
+  Partial pooling           Group estimates pulled toward the overall mean, more so for small groups.
+
+  Pseudoreplication         Treating non-independent measurements as independent.
+
+  R²                        Share of variation explained in-sample.
+
+  Random effect             Group-level deviations described by a variance, for groups sampled from a larger population.
+
+  REML                      An estimation method used for smoothness in GAMs and for variances in mixed models.
+
+  Residual                  Observed − fitted.
+
+  RMSE / MAE                Typical prediction error, in the response\'s units.
+
+  Shrinkage                 See partial pooling; also what the GAM penalty does to wiggles.
+
+  Singular fit              A mixed model with a variance near 0 or a ±1 correlation: too complex for the data.
+
+  Smooth / basis function   Building blocks added together to make a GAM curve.
+
+  Standard error (SE)       Uncertainty of an estimate.
+
+  Type I / Type II error    False alarm / missed real effect.
+
+  VIF                       How much collinearity inflates a coefficient\'s variance: 1 / (1 − R²).
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+### 7.4 The ten sentences to remember
+
+1.  All models are wrong, but some are useful.
+
+2.  A p-value is P(data \| H0), not P(H0 \| data).
+
+3.  Statistical significance is not ecological importance; look at effect size.
+
+4.  Correlation is not causation.
+
+5.  Choose the family from what the response *is*, the link to respect its limits.
+
+6.  On a log link, exp(β) is a multiplier; on a logit link, an odds ratio.
+
+7.  A GAM\'s p-value says a relationship exists; the plot shows its shape.
+
+8.  Grouped data need random effects; independence comes from the design.
+
+9.  Lowest AIC is the best *of your set*, not the truth.
+
+10. Never extrapolate beyond your data without a very loud warning.
