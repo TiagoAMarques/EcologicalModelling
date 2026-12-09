@@ -33,7 +33,14 @@ jobs:
       - name: Assemble publication directory
         run: |
           mkdir -p _site
-          cp index.html index.pdf index.docx _site/
+          for file in index.html index.pdf index.docx; do
+            if [ -f "$file" ]; then
+              cp "$file" _site/
+            elif [ ! -f "_site/$file" ]; then
+              echo "Missing rendered output: $file"
+              exit 1
+            fi
+          done
 
       - name: Upload rendered formats
         uses: actions/upload-artifact@v4
