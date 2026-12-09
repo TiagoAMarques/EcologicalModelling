@@ -11,15 +11,26 @@ version preserves its wording and illustrations while making the notes available
 - a PDF for reading or printing;
 - an editable Word document.
 
-## Read the notes
+## Read or download the published notes
 
-After GitHub Pages has been enabled for the repository:
+- **[Read the notes as a webpage](https://tiagoamarques.github.io/EcologicalModelling/)**
+- **[Download the PDF](https://tiagoamarques.github.io/EcologicalModelling/index.pdf)**
+- **[Download the Word document](https://tiagoamarques.github.io/EcologicalModelling/index.docx)**
 
-- `https://<organisation-or-user>.github.io/<repository>/` opens the HTML version;
-- `https://<organisation-or-user>.github.io/<repository>/index.pdf` downloads the PDF;
-- `https://<organisation-or-user>.github.io/<repository>/index.docx` downloads the Word version.
+These links become available after the repository's first successful GitHub Pages
+deployment. The source used to generate every format is
+[`Ecological_Modelling_Study_Notes_Quarto.qmd`](Ecological_Modelling_Study_Notes_Quarto.qmd).
 
-Replace the two placeholders above with the GitHub owner and repository name.
+## GitHub Pages publication
+
+The workflow in [`.github/workflows/publish.yml`](.github/workflows/publish.yml)
+renders all three formats whenever changes are pushed to `main`. It publishes the
+self-contained HTML file through GitHub Pages and places the PDF and Word files beside
+it as downloads.
+
+In the GitHub repository, open **Settings → Pages** and set **Source** to
+**GitHub Actions**. The first successful `Render and publish notes` workflow run will
+activate the links above.
 
 ## Repository structure
 
