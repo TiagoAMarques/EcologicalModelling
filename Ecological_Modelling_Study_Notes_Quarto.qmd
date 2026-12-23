@@ -1162,61 +1162,279 @@ Random effects don\'t remove *all* dependence. Temporal autocorrelation, spatial
 
 The model class comes from the response and the shape of the relationship. The random effects come from the design.
 
-## Models on a map: SDMs and DSMs (weeks 7--8, Miguel Pinto Martins)
+## Models on a map: SDMs and DSMs (weeks 7--8, Alejandra Zarzo Arias and Miguel Pinto Martins)
 
 These two classes put everything together on real maps. A **species distribution model (SDM)** asks *where* a species could live. A **density surface model (DSM)** asks *how many* animals there are and *where* they are, correcting for the animals you failed to see. A DSM is literally a GAM (Part 4) with one extra ingredient.
 
 ### 6.1 SDMs: where could the species be?
 
-**Niches:**
+#### 6.1.1 Theoretical background
 
-The **fundamental niche** is all the conditions where a species *could* survive (right temperature, food, etc.). The **realized niche** is smaller: competitors, predators and barriers stop the species from using all of it.
+##### 6.1.1.1 Factors shaping a species\' distribution
 
-**The BAM framework** says a species is found only where three things overlap:
+Distribution results from many variables acting together: habitat, refuge, food resources, predators, competition, climate, reproduction, geographical barriers, mobility, interactions, human impact, growth and tolerance. Their importance depends on **scale**:
 
-- **B**iotic: the right other species (food, no overwhelming competitors).
+-   **Spatial** (local → landscape → global): e.g. geographical barriers and climate act at the global scale; habitat, topography and interactions at the landscape scale; food, human impact, predators and reproduction at the local scale.
 
-- **A**biotic: the right physical environment (climate, soil, depth).
+-   **Temporal** (years → decades → millennia).
 
-- **M**ovement / accessibility: places the species can actually reach.
+##### 6.1.1.2 Ecological niche
 
-So, a perfect habitat on an island the species never reached stays empty.
+-   **Niche breadth**: the species\' tolerance range along a gradient (optimum range, zones of physiological stress, zones of intolerance).
 
-**The SDM workflow:**
+-   **Fundamental niche**: the n-dimensional hypervolume (e.g. % forest × temperature × water) of conditions in which the species can persist.
 
-1.  Define the question and how the model will be used.
+-   **Realized niche**: the part of the fundamental niche occupied.
 
-2.  Gather occurrence data and say what type they are (below).
+![](media/media/sdm_image1.png){width="1.7458333333333333in" height="1.8055555555555556in"}![](media/media/sdm_image2.png){width="3.573611111111111in" height="1.7708333333333333in"}
 
-3.  Choose a calibration area the species could realistically reach.
+##### 6.1.1.3 BAM diagram
 
-4.  Choose predictors that make biological sense, at a sensible resolution and time period.
+Three types of factors drive the geographic distribution of a species:
 
-5.  Deal with sampling bias, location errors, duplicated records, spatial autocorrelation and correlated predictors.
+  -------------------------------------------------------------------------------
+  Component                   Meaning
+  --------------------------- ---------------------------------------------------
+  **B** --- Biotic factors    Interactions with other species
 
-6.  Fit and evaluate models with training and testing data.
+  **A** --- Abiotic factors   Environmental conditions (climate, etc.)
 
-7.  Interpret continuous predictions with their uncertainty and limits.
+  **M** --- Accessibility     Regions the species can reach (movement/barriers)
+  -------------------------------------------------------------------------------
 
-**Types of occurrence data (know the difference!):**
+The observed geographic distribution lies in the **intersection** of the three; the realized niche is usually smaller than the fundamental niche.
 
-  ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-  Type                          What it is                                            Watch out for
-  ----------------------------- ----------------------------------------------------- ---------------------------------------------------------------------------
-  Presence-only                 records of where it was seen (e.g. citizen science)   shows where *observers* went, not only where the species is
+![](media/media/sdm_image3.png){width="3.313989501312336in" height="2.0086318897637794in"}
 
-  Presence-absence              surveys that record both                              an \"absence\" may be a species that was there but missed (false absence)
+##### 6.1.1.4 ENMs vs. SDMs
 
-  Pseudo-absence / background   points invented by the modeller                       not real absences, just a comparison set
-  ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+-   **Hutchinson duality (1957)**: the same set of occurrences can be viewed in **environmental space (E)** (the niche) or **geographic space (G)** (the distribution range). Ecological Niche Models work in the former; Species Distribution Models in the latter.
 
-**Other traps:** many records close together over-represent one environment (fix by *thinning*, e.g. one record per grid cell); a grid finer than your GPS accuracy pretends to be precise; a calibration area that\'s too small cuts the niche short (*niche truncation*).
+![](media/media/sdm_image4.png){width="3.0097222222222224in" height="1.5138888888888888in"}
 
-**Evaluation:**
+> **Note:** \"Ecological niche modelling\" is not a great name, because you never model the entire niche --- you don\'t have all the variables.
 
-Common metrics: AUC, the Boyce index, confusion-matrix measures. No single number settles it; use several. **Ensembles** average several models; they reduce dependence on one method but don\'t remove bias in the data. Keep predictions continuous where possible --- turning them into \"present/absent\" (**thresholding**) throws information away.
+#### 6.1.2 Modelling step by step
 
-**How to say what an SDM shows:** \"These areas are environmentally similar to where the species was recorded, given these variables and choices.\" It does **not** prove presence, reveal the full niche, or show causes.
+1.  Defining objectives
+
+2.  Species and occurrences
+
+3.  Important factors (variables)
+
+4.  Technique
+
+5.  Analysis, interpretation and applications
+
+6.  Workflow design
+
+7.  Limitations
+
+#### 6.1.3 Step 1 --- Defining objectives
+
+Key question: **what is my question?** It conditions every later choice. Typical objectives:
+
+-   **Favourability** (home range, expansion)
+
+-   **Invasion control**
+
+-   **Conflict prediction**
+
+-   **Climate change**
+
+-   **Conservation** (protected-area design, connectivity)
+
+-   **Future and past scenarios**
+
+#### 6.1.4 Step 2 --- Species and occurrences
+
+##### 6.1.4.1 Types of data
+
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Type                                   Advantages (✓)                                         Limitations (✗)
+  -------------------------------------- ------------------------------------------------------ ----------------------------------------------------------------------
+  **Presence-only**                      Availability                                           Little information: accuracy, sampling bias, probability of presence
+
+  **Presence/absence (true absences)**   Information (sampling bias, probability of presence)   Hard to obtain; risk of false absences
+
+  **Pseudo-absences**                    Easy to obtain                                         Reliability: not real (ecological criteria...), sampling bias
+
+  **Background**                         Easy to obtain                                         Not suited to all techniques
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+> **Note:** background means comparing against the available environmental data (in the calibration area).
+
+##### 6.1.4.2 Issues to consider with occurrences
+
+**a) Sample size**
+
+-   The more (and the higher the quality), the better (Wisz et al., 2008).
+
+-   With **\< 10 presences** (presence-only): leave-one-out / jackknife validation (Shcheglovitova & Anderson, 2013).
+
+-   Keep thinning in mind (see c).
+
+> **Note:** e.g. with 10 points, build 10 models, leaving one point out each time.
+
+**b) Bias**
+
+-   *Species-related bias*:
+
+    -   Taxonomy: observer, striking/common, diurnal, big/mobile, similar, recognizable species.
+
+    -   Behaviour: specialists; detectability (shy, camouflaged); age/stage (larva/adult; flower/fruit).
+
+    -   Distribution: habitat, conservation status, rarity, accessible or more visited areas.
+
+-   *Observer/source-related bias*: sampling effort (clustering, more visited or accessible areas), deviated position (GPS), incorrect location (citizen science, GPS), specific behaviour, technological advances, habitat/resource availability, temporal availability of data. Each species and data source (research, museum collections, citizen science, public data) implies different errors and biases. Example: map of observations per cell on iNaturalist (\"where do people go?\").
+
+**c) Autocorrelation**
+
+-   Requires **independence of observations**; and close points share the same environmental characteristics.
+
+-   Increase the distance between points (thinning);
+
+-   **One presence per cell**, with a distance equal to the resolution.
+
+> **Note:** thinning = e.g. setting a threshold distance between points, removing duplicates.
+
+**d) Scale and resolution**
+
+-   **Accuracy**: positional errors shift the estimated niche, but models can still be ecologically interpretable.
+
+-   **Presences vs. variables**: the grain of the variables must match that of the presences.
+
+**e) Calibration area** (Rojas-Soto et al., 2024)
+
+-   Defines where pseudo-absences/background are created.
+
+-   Criteria: species distribution (current/historical) and the environmental conditions it can withstand and/or can access (the M component of BAM).
+
+> **Note:** if you want to model the distribution in the mountains, set the calibration area to the mountains. Narrow the calibration area to fit it to your species.
+
+#### 6.1.5 Step 3 --- Variables
+
+##### 6.1.5.1 Availability (types and sources)
+
+-   **Topography** (DEM): altitude, slope, roughness, orientation.
+
+-   **Habitat** (CORINE): forest, crops, pastures, shrublands, beach, rocks, water.
+
+-   **Human impact**: population density, roads, infrastructure, tourism.
+
+-   **Structure** (patches): edge effect, perimeter, % habitat.
+
+-   **Soil**: pH, nitrogen, composition, organic carbon, grain size.
+
+-   **Climate**: temperature, precipitation, solar radiation, seasonality, humidity, snow.
+
+-   **Future scenarios**: climate change (emissions, IPCC RCP pathways) and land-use change.
+
+##### 6.1.5.2 Selection
+
+-   Choose variables that are **important for the species**. Cantabrian brown bear example: the favorability map (probability of presence) changes when bioclimatic variables are included or excluded.
+
+-   Continuous vs. binary habitat as predictors: quality of predictors differs between groups, so the choice should consider the type of species (specialist).
+
+-   **Raster format**. For vector variables: convert to **density** or **distance**.
+
+-   **Hierarchy of influence according to scale**: several models at different spatial scales, or one multiscale model.
+
+##### 6.1.5.3 Resolution and extent
+
+-   **Resolution** = cell size of the environmental variables; **extent** = the study\'s distribution area.
+
+-   **Smaller** cells: higher resolution, higher spatial accuracy, slower processing, larger files. **Larger** cells: the opposite.
+
+-   **Niche truncation**: modelling only a restricted area (e.g. Switzerland, 1×1 km) captures just **part of the species\' niche**, compared with a larger extent (e.g. Europe, 50×50 km). This mainly affects projections (present vs. future).
+
+-   Ideally, the resolution of the variables should equal the error (accuracy) of the presence coordinates.
+
+-   We should bear in mind the resolution we want for the study, considering the original resolution of the environmental variables.
+
+**Procedure to harmonize variables:**
+
+1.  Choose the reference map (extent).
+
+2.  Cut (clip) the variables.
+
+3.  Change the resolution (calculate the **mean** of each variable in each cell); convert to raster if necessary.
+
+##### 6.1.5.4 Correlation
+
+-   Measure: **Pearson correlation coefficient**.
+
+-   Correlated variables carry **redundant information** and make models **sensitive** (e.g. altitude and mean annual temperature).
+
+#### 6.1.6 Step 4 --- Technique
+
+**a) Available algorithms**: maximum entropy, regression models, regression trees, machine learning. Performance varies between algorithms (Benito et al., 2013).
+
+**b) Evaluation** --- no rules, no consensus, just criticism; use **at least two** metrics:
+
+-   **Confusion matrix** (real presence/absence).
+
+-   **AUC** (area under the ROC curve) --- criticized as a misleading measure of performance.
+
+-   **Boyce index** (presence-only).
+
+-   **F-measures** (presence-background).
+
+**c) Ensemble models**
+
+-   Split data into training/testing.
+
+-   Mean of several **replicates** of the same model → reduces randomness.
+
+-   Mean of several **algorithms** → reduces the limitations of each.
+
+-   Output: probability of presence = **habitat favourability**.
+
+-   Options: simple mean, weighting replicates/models by performance, richness model (stack).
+
+-   **Values must be on the same scale.**
+
+#### 6.1.7 Step 5 --- Analysis, interpretation and applications
+
+-   **Thresholding (binarization)**: turning output into favourable/non-favourable requires choosing a threshold (many methods exist). It is **not necessary** --- better to keep the continuous results.
+
+-   The model only shows the areas **most similar** to where the presences are, and only with respect to the environmental information included --- interpretation depends on the initial question.
+
+-   Three uses:
+
+    -   **Explain**: variable importance and response curves (e.g. percentage contribution of elevation, slope, etc., for the brown bear).
+
+    -   **Predict**: identify favourable areas not yet sampled (new sampling areas).
+
+    -   **Project**: transfer the model to another time or place (e.g. an invasive species, from its native to its invaded range). Apply to different landscapes.
+
+-   Application examples: distribution of a species and its drivers; species richness (stacked SDMs); protected-area design; climate/global change impact (future projections); biological invasions; paleodistributions; connectivity.
+
+#### 6.1.8 Step 6 --- Workflow design
+
+![](media/media/sdm_image5.png){width="4.778023840769904in" height="1.7153663604549432in"}
+
+#### 6.1.9 Step 7 --- Limitations
+
+**a) Presences**: sampling bias (systematic, homogeneous, replicated...), identification bias, accuracy, number of occurrences, and lack of data from **all** of the species\' geographic distribution (→ \"complete niche\").
+
+**b) Variables**:
+
+-   Variable selection
+
+-   Biotic variables
+
+-   Autocorrelation
+
+-   Resolution and spatial scales
+
+-   Temporal scale (life stage, migration, reproduction)
+
+-   Uncertainty (scenarios, e.g. climate change)
+
+**c) Model**: sensitivity to uncertainty in models and parameters; weight of presences (sampling bias); collinearity of variables.
+
+**d) Evaluation**: model assumptions; evaluation with independent data.
 
 ### 6.2 Distance sampling: counting the animals you missed
 
